@@ -1555,6 +1555,24 @@ switch:
         - script.execute: screensaver
         - script.execute: set_climate_mode
 
+  # Auto mode: ON = heat to hold SET_HUM when not heating for a print
+  #            OFF = no humidity hold (Auto only heats while coupled + printing)
+  - platform: template
+    id: sw_hum_hold
+    name: "Humidity Hold"
+    icon: mdi:water-percent
+    optimistic: true
+    restore_mode: RESTORE_DEFAULT_ON
+    on_turn_on:
+      then:
+        - script.execute: screensaver
+        - script.execute: set_climate_mode
+
+    on_turn_off:
+      then:
+        - script.execute: screensaver
+        - script.execute: set_climate_mode
+
 ############### OUTPUT ##################################################
 #########################################################################
 output:
@@ -2344,7 +2362,8 @@ script:
             if (id(sw_ext_control).state && id(input_printer_state).state) {
               wanted = true;                           // coupled + printing -> SET_TEMP
             } else {
-              wanted = id(hum_heat_active);            // otherwise heat only to hold SET_HUM
+              // otherwise heat only to hold SET_HUM (if humidity hold is enabled)
+              wanted = id(sw_hum_hold).state && id(hum_heat_active);
             }
           } else if (act_mode == "${str_mode_3}") {    // Dry
             wanted = true;
@@ -2365,9 +2384,10 @@ script:
           call.set_mode(heat ? CLIMATE_MODE_HEAT : CLIMATE_MODE_OFF);
           call.perform();
 
-          ESP_LOGW("climate", "mode=%s err=%d coupling=%d print=%d hum=%.1f/%d humheat=%d door=%d -> %s @ %d C",
+          ESP_LOGW("climate", "mode=%s err=%d coupling=%d print=%d humhold=%d hum=%.1f/%d humheat=%d door=%d -> %s @ %d C",
                    act_mode.c_str(), id(error_code), (int) id(sw_ext_control).state,
-                   (int) id(input_printer_state).state, hum, id(SET_HUM),
+                   (int) id(input_printer_state).state, (int) id(sw_hum_hold).state,
+                   hum, id(SET_HUM),
                    (int) id(hum_heat_active), (int) id(door_open),
                    heat ? "HEAT" : "OFF", id(SET_TEMP));
 
