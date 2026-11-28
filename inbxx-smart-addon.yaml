@@ -70,8 +70,8 @@ substitutions:
 
   # Fan control (fan behind heating element, values 0..1)
   FAN_MIN_HEATING: "0.4"             # min. speed as soon as the heater is on
-  FAN_NTC_RAMP_START: "45.0"         # NTC from here: fan ramps up linearly ...
-  FAN_NTC_RAMP_END: "55.0"           # ... up to 100% here
+  FAN_NTC_RAMP_START: "35.0"         # NTC from here: fan ramps up linearly ...
+  FAN_NTC_RAMP_END: "45.0"           # ... up to 100% here
   FAN_AFTERRUN_MIN_S: "60"           # min. after-run after heater off (s)
   FAN_AFTERRUN_DELTA: "5.0"          # after-run until NTC < chamber temp. + this many K
   FAN_AFTERRUN_ABS: "40.0"           # after-run NTC limit if SHT is invalid (°C)
