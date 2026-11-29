@@ -57,7 +57,7 @@ substitutions:
   SAFETY_STUCK_OFFSET: "10.0"        #         ... while NTC is this many K above chamber temp.
 
   # Heater power limiter (protects bimetal switch KSD9700 70°C, tolerance ±5K)
-  HEATER_LIMIT_TEMP: "58.0"          # NTC temperature at which power reaches 0%
+  HEATER_LIMIT_TEMP: "63.0"          # NTC temperature at which power reaches 0%
   HEATER_LIMIT_BAND: "4.0"           # band below it with linear power reduction (K)
   HEATER_LIMIT_LOOKAHEAD_S: "30.0"   # prediction: T + slope * this time (s)
 
