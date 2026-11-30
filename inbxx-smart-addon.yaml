@@ -76,6 +76,7 @@ substitutions:
   FAN_AFTERRUN_DELTA: "5.0"          # after-run until NTC < chamber temp. + this many K
   FAN_AFTERRUN_ABS: "40.0"           # after-run NTC limit if SHT is invalid (°C)
   FAN_AFTERRUN_BLIND_S: "180"        # after-run time if NTC is invalid (s)
+  FAN_HOT_HEATER_OFFSET: "15.0"      # after boot: heater counts as hot if NTC > chamber temp. + this many K
   FAN_CIRCULATION: "0.25"            # circulation in Auto+printing or Dry
 
   # Open door detection via SHT4x (mounted at the door)
@@ -2811,53 +2812,110 @@ interval:
       #   after-run (remove residual heat), full speed on heat-related
       #   faults, circulation (Auto+printing or Dry, door closed).
       - lambda: |-
-          static uint32_t last_heat_ms = 0;      // last time the heater was on
+          // ---- Inputs ----------------------------------------------------
+          static uint32_t last_heat_ms = 0;      // last time the heater was on (0 = not since boot)
           const uint32_t now = millis();
-          const float t_sht = id(sht4x_chamber_temp).state;
-          const float t_ntc = id(ntc_heater_temp).state;
-          const float FAN_MIN  = ${FAN_MIN_HEATING};
-          const float FAN_CIRC = ${FAN_CIRCULATION};
-          const int err = id(error_code);
-          float fan = 0.0f;
 
-          if (id(heater_level) > 0.0f) last_heat_ms = now;
+          const float t_sht        = id(sht4x_chamber_temp).state;   // chamber temperature
+          const float t_ntc        = id(ntc_heater_temp).state;      // heater temperature
+          const float heater_pwr   = id(heater_level);               // actual heater power 0..1
+          const bool  heater_on    = heater_pwr > 0.0f;
+          const int   err          = id(error_code);
 
-          // Heating: min speed, rising with heater power
-          if (id(heater_level) > 0.0f) {
-            fan = std::max(fan, FAN_MIN + (1.0f - FAN_MIN) * id(heater_level));
+          const float FAN_MIN  = ${FAN_MIN_HEATING};    // min. speed while heating / after-run
+          const float FAN_CIRC = ${FAN_CIRCULATION};    // circulation speed
+          const float HOT_HEATER_OFFSET = ${FAN_HOT_HEATER_OFFSET};  // K above chamber = "heater is hot"
+
+          if (heater_on) {
+            last_heat_ms = now;
           }
 
-          // NTC ramp: cools the heater -> limiter allows more power
+          // ---- Request 1: heating --------------------------------------
+          // While the heater is on: at least FAN_MIN, rising linearly with the
+          // heater power up to 100 % (heater 0 % -> FAN_MIN, heater 100 % -> 100 %).
+          float req_heating = 0.0f;
+          if (heater_on) {
+            req_heating = FAN_MIN + (1.0f - FAN_MIN) * heater_pwr;
+          }
+
+          // ---- Request 2: NTC ramp -------------------------------------
+          // The hotter the heater, the faster the fan (FAN_NTC_RAMP_START -> 0 %,
+          // FAN_NTC_RAMP_END -> 100 %). More air cools the heater, so the limiter
+          // allows more heater power.
+          float req_ntc_ramp = 0.0f;
           if (id(ntc_ok)) {
-            const float r = (t_ntc - ${FAN_NTC_RAMP_START}) / (${FAN_NTC_RAMP_END} - ${FAN_NTC_RAMP_START});
-            fan = std::max(fan, std::min(1.0f, std::max(0.0f, r)));
+            const float ramp = (t_ntc - ${FAN_NTC_RAMP_START})
+                             / (${FAN_NTC_RAMP_END} - ${FAN_NTC_RAMP_START});
+            req_ntc_ramp = std::min(1.0f, std::max(0.0f, ramp));   // limit to 0..1
           }
 
-          // After-run: remove residual heat after the heater switched off
-          if (id(heater_level) <= 0.0f && last_heat_ms != 0) {
-            const uint32_t since = now - last_heat_ms;
-            bool run;
-            if (!id(ntc_ok)) {
-              run = since < ${FAN_AFTERRUN_BLIND_S} * 1000UL;      // blind: fixed time
+          // ---- Request 3: after-run ------------------------------------
+          // After the heater switched off, keep the fan at FAN_MIN to remove
+          // the residual heat from the heater.
+          float req_afterrun = 0.0f;
+          if (!heater_on) {
+            if (last_heat_ms != 0) {
+              // The heater was on before -> after-run
+              const uint32_t since_off_ms = now - last_heat_ms;
+              bool afterrun_active = false;
+
+              if (!id(ntc_ok)) {
+                // NTC invalid: heater temperature unknown -> run for a fixed time
+                afterrun_active = since_off_ms < ${FAN_AFTERRUN_BLIND_S} * 1000UL;
+              } else {
+                // NTC valid: run for at least the minimum time AND until the
+                // heater has cooled down close to the chamber temperature
+                float cool_limit;
+                if (id(sht_ok)) {
+                  cool_limit = t_sht + ${FAN_AFTERRUN_DELTA};   // chamber temp + delta
+                } else {
+                  cool_limit = ${FAN_AFTERRUN_ABS};             // fixed limit if SHT invalid
+                }
+                const bool min_time_running = since_off_ms < ${FAN_AFTERRUN_MIN_S} * 1000UL;
+                const bool heater_still_hot = t_ntc > cool_limit;
+                afterrun_active = min_time_running || heater_still_hot;
+              }
+
+              if (afterrun_active) {
+                req_afterrun = FAN_MIN;
+              }
             } else {
-              const float ref = id(sht_ok) ? (t_sht + ${FAN_AFTERRUN_DELTA}) : ${FAN_AFTERRUN_ABS};
-              run = since < ${FAN_AFTERRUN_MIN_S} * 1000UL || t_ntc > ref;
+              // The heater was not on since boot, but it is hot (e.g. after a
+              // reboot during heating) -> cool it down as well
+              if (id(ntc_ok) && id(sht_ok) && t_ntc > t_sht + HOT_HEATER_OFFSET) {
+                req_afterrun = FAN_MIN;
+              }
             }
-            if (run) fan = std::max(fan, FAN_MIN);
-          } else if (id(ntc_ok) && id(sht_ok) && t_ntc > t_sht + 15.0f) {
-            fan = std::max(fan, FAN_MIN);       // hot heater, no history (e.g. after reboot)
           }
 
-          // Heat-related faults: full speed
-          if (err == 5 || err == 6 || err == 8) fan = 1.0f;
+          // ---- Request 4: heat-related faults --------------------------
+          // Chamber overtemp (5), heater overtemp (6), heater stuck on (8):
+          // remove as much heat as possible -> full speed.
+          float req_fault = 0.0f;
+          if (err == 5 || err == 6 || err == 8) {
+            req_fault = 1.0f;
+          }
 
-          // Circulation: Auto + printing, or Dry (no fault, door closed)
+          // ---- Request 5: circulation ----------------------------------
+          // Even chamber temperature: in Auto while printing, and in Dry.
+          // Not during a fault and not while the door is open.
+          float req_circulation = 0.0f;
           if (err == 0 && !id(door_open)) {
-            const std::string m = std::string(id(select_mode).current_option());
-            if ((m == "${str_mode_2}" && id(input_printer_state).state) || m == "${str_mode_3}") {
-              fan = std::max(fan, FAN_CIRC);
+            const std::string mode = std::string(id(select_mode).current_option());
+            const bool auto_printing = (mode == "${str_mode_2}") && id(input_printer_state).state;
+            const bool drying        = (mode == "${str_mode_3}");
+            if (auto_printing || drying) {
+              req_circulation = FAN_CIRC;
             }
           }
+
+          // ---- Result: highest request wins ----------------------------
+          float fan = 0.0f;
+          fan = std::max(fan, req_heating);
+          fan = std::max(fan, req_ntc_ramp);
+          fan = std::max(fan, req_afterrun);
+          fan = std::max(fan, req_fault);
+          fan = std::max(fan, req_circulation);
 
           id(fan_level) = std::min(1.0f, fan);
           id(output_fan_pwm).set_level(id(fan_level));
