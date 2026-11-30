@@ -81,7 +81,7 @@ substitutions:
 
   # Open door detection via SHT4x (mounted at the door)
   DOOR_DROP_K: "1.5"                 # door open: temperature drops by at least this many K ...
-  DOOR_DROP_WINDOW_S: "60"           # ... within this time (s, max. 75)
+  DOOR_DROP_WINDOW_S: "120"          # ... within this time (s, max. 300) while the heater is heating
   DOOR_CLOSE_STABLE_S: "120"         # door closed: no new minimum for this many s ...
   DOOR_CLOSE_RISE_K: "0.5"           # ... or temperature this many K above minimum again
 
@@ -1039,42 +1039,68 @@ sensor:
       on_value:
         then:
           - lambda: 'if (std::isfinite(x)) id(sht_last_update) = millis();'
-          # Door detection: fast temperature drop = open, drop stopped/rising = closed
+          # Door detection (SHT4x is mounted at the door):
+          #   open   = temperature drops by DOOR_DROP_K within DOOR_DROP_WINDOW_S
+          #            although the heater is heating (closed chamber cannot
+          #            cool down while the heater is on)
+          #   closed = no new minimum for DOOR_CLOSE_STABLE_S, or rising again
           - lambda: |-
               if (!std::isfinite(x)) return;
               const uint32_t now = millis();
+              const bool heater_on = id(heater_level) > 0.0f;
 
-              // ring buffer of the last 16 values (SHT every 5s -> 80s history)
-              static float    buf_t[16];
-              static uint32_t buf_ms[16];
-              static uint8_t  idx = 0, cnt = 0;
-              if (id(door_hist_clear)) { cnt = 0; id(door_hist_clear) = false; }
-              buf_t[idx] = x; buf_ms[idx] = now;
-              idx = (idx + 1) % 16;
-              if (cnt < 16) cnt++;
+              // ---- History: ring buffer, one entry per SHT value (every 5 s) ----
+              static constexpr int BUF_SIZE = ${DOOR_DROP_WINDOW_S} / 5 + 2;
+              static float    buf_t[BUF_SIZE];      // temperature
+              static uint32_t buf_ms[BUF_SIZE];     // timestamp
+              static bool     buf_heat[BUF_SIZE];   // heater was on at this sample
+              static int      idx = 0;              // next write position
+              static int      cnt = 0;              // number of valid entries
+
+              if (id(door_hist_clear)) {
+                cnt = 0;
+                id(door_hist_clear) = false;
+              }
+              buf_t[idx] = x;
+              buf_ms[idx] = now;
+              buf_heat[idx] = heater_on;
+              idx = (idx + 1) % BUF_SIZE;
+              if (cnt < BUF_SIZE) cnt++;
 
               static float    door_min = 0.0f;
               static uint32_t door_min_ms = 0;
               const bool prev = id(door_open);
 
               if (!id(door_open)) {
-                // only relevant while the system wants to heat
-                if (!id(heat_wanted)) return;
-                // peak within window vs. now
+                // ---- Detect "door opened" ----
+                // Only while the system wants to heat and the heater is on right now
+                if (!id(heat_wanted) || !heater_on) return;
+
+                // Highest temperature since the heater has been on continuously
+                // (newest -> oldest, stop at window end or when the heater was off)
                 float peak = x;
-                for (uint8_t i = 0; i < cnt; i++) {
-                  if (now - buf_ms[i] <= ${DOOR_DROP_WINDOW_S} * 1000UL && buf_t[i] > peak) peak = buf_t[i];
+                for (int n = 0; n < cnt; n++) {
+                  const int i = (idx - 1 - n + BUF_SIZE) % BUF_SIZE;
+                  if (now - buf_ms[i] > ${DOOR_DROP_WINDOW_S} * 1000UL) break;
+                  if (!buf_heat[i]) break;
+                  if (buf_t[i] > peak) peak = buf_t[i];
                 }
+
                 if (peak - x >= ${DOOR_DROP_K}) {
                   id(door_open) = true;
                   door_min = x;
                   door_min_ms = now;
                 }
               } else {
+                // ---- Detect "door closed" ----
                 // new minimum only if clearly lower (ignore sensor noise)
-                if (x < door_min - 0.1f) { door_min = x; door_min_ms = now; }
-                if (x >= door_min + ${DOOR_CLOSE_RISE_K}
-                    || now - door_min_ms >= ${DOOR_CLOSE_STABLE_S} * 1000UL) {
+                if (x < door_min - 0.1f) {
+                  door_min = x;
+                  door_min_ms = now;
+                }
+                const bool rising_again = x >= door_min + ${DOOR_CLOSE_RISE_K};
+                const bool stable       = now - door_min_ms >= ${DOOR_CLOSE_STABLE_S} * 1000UL;
+                if (rising_again || stable) {
                   id(door_open) = false;
                   cnt = 0;   // clear history -> no re-trigger from old peak
                 }
