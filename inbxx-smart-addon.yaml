@@ -36,7 +36,7 @@ substitutions:
   str_error_overtemp_heater: "Heater overtemp."
   str_error_heat_no_rise: "Heater no effect"
   str_error_heat_stuck: "Heater stuck on"
-  str_error_reset_hint: "Hold to reset"
+  str_error_reset_hint: "Hold x to reset"
   str_door_open: "Door open"
 
   # Safety
@@ -524,22 +524,47 @@ lvgl:
               long_mode: SCROLL_CIRCULAR
               text_font: roboto_l
 
-          - label:
-              id: lvgl_lbl_main_temp
-              text: "Temp.: --,-°C"
-              x: 5
+          # Actual value (+ "/setpoint" in Auto/Dry), right-aligned
+          # -> text set by script update_values_page_main
+          - container:
+              width: 100%
+              height: 20
               y: 38
+              layout:
+                type: flex
+                flex_flow: ROW
+                flex_align_main: SPACE_BETWEEN
+                flex_align_cross: CENTER
+              widgets:
+                - label:
+                    text: "Temp.:"
 
-          - label:
-              id: lvgl_lbl_main_hum
-              text: "Hum.: --,-%"
-              x: 5
+                - label:
+                    id: lvgl_lbl_main_temp
+                    text: "--.-°C"
+                    text_align: RIGHT
+
+          - container:
+              width: 100%
+              height: 20
               y: 58
+              layout:
+                type: flex
+                flex_flow: ROW
+                flex_align_main: SPACE_BETWEEN
+                flex_align_cross: CENTER
+              widgets:
+                - label:
+                    text: "Hum.:"
+
+                - label:
+                    id: lvgl_lbl_main_hum
+                    text: "--.-%"
+                    text_align: RIGHT
 
           - container:
               width: 100%
               height: 50
-              x: 5
               y: 82
               bg_color: black
               text_color: white
@@ -1110,11 +1135,7 @@ sensor:
                 ESP_LOGW("door", "Door %s (T=%.1f)", id(door_open) ? "OPEN" : "closed", x);
                 id(door_changed).execute();
               }
-          - lvgl.label.update:
-              id: lvgl_lbl_main_temp
-              text:
-                format: "Temp.: %.1f°C"
-                args: ['x']
+          - script.execute: update_values_page_main
 
     humidity:
       name: "Relative Humidity"
@@ -1132,11 +1153,7 @@ sensor:
                 id(hum_heat_active) = false;
               }
               if (prev != id(hum_heat_active)) id(set_climate_mode).execute();
-          - lvgl.label.update:
-              id: lvgl_lbl_main_hum
-              text:
-                format: "Hum.: %.1f%%"
-                args: ['x']
+          - script.execute: update_values_page_main
 
   - platform: adc
     id: adc_ntc_in
@@ -2033,6 +2050,29 @@ script:
       - script.execute: update_settings_page
       - script.execute: update_profile_page
 
+  # Update actual values (+ setpoints) on main page
+  # Off: "24.5°C" / "45.3%"   Auto/Dry: "24.5/40°C" / "45.3/30%"
+  #########################################################################
+  - id: update_values_page_main
+    mode: restart
+    then:
+      - lvgl.label.update:
+          id: lvgl_lbl_main_temp
+          text: !lambda |-
+            const float t = id(sht4x_chamber_temp).state;
+            std::string s = std::isfinite(t) ? str_sprintf("%.1f", t) : std::string("--.-");
+            if (std::string(id(select_mode).current_option()) != "${str_mode_1}")   // Auto/Dry
+              s += str_sprintf("/%d", id(SET_TEMP));
+            return s + "°C";
+      - lvgl.label.update:
+          id: lvgl_lbl_main_hum
+          text: !lambda |-
+            const float h = id(sht4x_chamber_hum).state;
+            std::string s = std::isfinite(h) ? str_sprintf("%.1f", h) : std::string("--.-");
+            if (std::string(id(select_mode).current_option()) != "${str_mode_1}")   // Auto/Dry
+              s += str_sprintf("/%d", id(SET_HUM));
+            return s + "%";
+
   # Updating Set-Point Page
   #########################################################################
   - id: update_settings_page
@@ -2358,6 +2398,7 @@ script:
               return m + str_sprintf(" %d:%02d", rem / 60, rem % 60);
             }
             return m;
+      - script.execute: update_values_page_main   # mode may have changed -> show/hide setpoints
 
   # Set mode of Climate entity
   #########################################################################
@@ -2417,6 +2458,7 @@ script:
                    hum, id(SET_HUM),
                    (int) id(hum_heat_active), (int) id(door_open),
                    heat ? "HEAT" : "OFF", id(SET_TEMP));
+      - script.execute: update_values_page_main   # setpoints may have changed
 
   # Acknowledge door warning: door is closed -> resume heating immediately
   #########################################################################
