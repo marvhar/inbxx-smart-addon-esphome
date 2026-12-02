@@ -1558,6 +1558,7 @@ select:
       - 'Profile 3'
       - 'None'
     set_action:
+      - script.execute: screensaver   # display + standby light on
       - lambda: |-
           id(select_act_profile).publish_state(x);
 
@@ -1897,6 +1898,7 @@ number:
     lambda: 'return id(DRY_HOURS);'
     set_action:
       then:
+        - script.execute: screensaver   # display + standby light on
         - lambda: |-
             id(DRY_HOURS) = (int) x;
             id(num_dry_hours).publish_state(x);
@@ -1915,6 +1917,7 @@ number:
     lambda: 'return id(SET_TEMP);'
     set_action:
       then:
+        - script.execute: screensaver   # display + standby light on
         - lambda: |-
             const bool changed = (int) x != id(SET_TEMP);
             id(SET_TEMP) = (int) x;
@@ -1937,6 +1940,7 @@ number:
     lambda: 'return id(SET_HUM);'
     set_action:
       then:
+        - script.execute: screensaver   # display + standby light on
         - lambda: |-
             const bool changed = (int) x != id(SET_HUM);
             id(SET_HUM) = (int) x;
