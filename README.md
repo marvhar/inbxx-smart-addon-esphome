@@ -29,6 +29,11 @@ ESPHome firmware for the **INBXX Heated Semi-smart Advanced add-on** (Arduino Na
   plus a freely usable extended light; LED count per segment adjustable at runtime
 - **Managed updates** – new releases appear as an update in Home Assistant
 
+<p align="center">
+  <img src="images/view_1.jpg" alt="INBXX Smart Add-on – view 1" width="49%">
+  <img src="images/view_2.jpg" alt="INBXX Smart Add-on – view 2" width="49%">
+</p>
+
 ## Installation
 
 Open the install page and flash via USB from the browser:

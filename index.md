@@ -19,6 +19,10 @@ status display – fully integrated into Home Assistant.
 
 1. Connect the Arduino Nano ESP32 via USB.
 2. Click the button below (Chrome or Edge on a desktop computer) and follow the steps.
+   > **No device found or flashing fails?** Put the Arduino Nano ESP32 into
+   > bootloader (flash) mode first: **connect pin B1 to GND** (e.g. with a jumper
+   > wire), **press RESET**, then remove the connection. Click the button again and
+   > select the port. After flashing, press **RESET** once to start the firmware.
 3. Set up WiFi – choose one of these ways:
    - **USB:** enter your WiFi credentials directly in the installer right after flashing.
    - **Bluetooth (Improv BLE):** Home Assistant shows the device under

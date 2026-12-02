@@ -1773,10 +1773,6 @@ text_sensor:
     ssid:
       name: "Wi-Fi SSID"
 
-  - platform: version
-    name: "ESPHome Version"
-    hide_timestamp: true
-
   - platform: template
     name: "System Error"
     id: txt_system_error
@@ -1907,9 +1903,56 @@ number:
         - script.execute: update_settings_page
         - script.execute: update_labels_page_main
 
+  # Setpoints (same as on LVGL setpoints page), stored in globals SET_TEMP / SET_HUM.
+  # State is published to HA in set_climate_mode (all setpoint changes pass there).
+  - platform: template
+    name: "Target Temperature"
+    id: num_set_temp
+    unit_of_measurement: "°C"
+    step: 1
+    min_value: ${MIN_TEMP}
+    max_value: ${MAX_TEMP}
+    lambda: 'return id(SET_TEMP);'
+    set_action:
+      then:
+        - lambda: |-
+            const bool changed = (int) x != id(SET_TEMP);
+            id(SET_TEMP) = (int) x;
+            // Manual setpoint change -> values no longer match a profile
+            if (changed && std::string(id(select_act_profile).current_option()) != "None") {
+              auto call = id(select_act_profile).make_call();
+              call.set_option("None");
+              call.perform();
+            }
+        - script.execute: set_climate_mode   # pass new setpoint to PID
+        - script.execute: update_settings_page
+
+  - platform: template
+    name: "Target Humidity"
+    id: num_set_hum
+    unit_of_measurement: "%"
+    step: 1
+    min_value: ${MIN_HUM}
+    max_value: ${MAX_HUM}
+    lambda: 'return id(SET_HUM);'
+    set_action:
+      then:
+        - lambda: |-
+            const bool changed = (int) x != id(SET_HUM);
+            id(SET_HUM) = (int) x;
+            // Manual setpoint change -> values no longer match a profile
+            if (changed && std::string(id(select_act_profile).current_option()) != "None") {
+              auto call = id(select_act_profile).make_call();
+              call.set_option("None");
+              call.perform();
+            }
+        - script.execute: set_climate_mode   # re-evaluates humidity hysteresis
+        - script.execute: update_settings_page
+
   - platform: template
     name: "Profile 1 Temperature"
     id: num_prof1_temp
+    unit_of_measurement: "°C"
     step: 1
     min_value: ${MIN_TEMP}
     max_value: ${MAX_TEMP}
@@ -1928,6 +1971,7 @@ number:
   - platform: template
     name: "Profile 2 Temperature"
     id: num_prof2_temp
+    unit_of_measurement: "°C"
     step: 1
     min_value: ${MIN_TEMP}
     max_value: ${MAX_TEMP}
@@ -1946,6 +1990,7 @@ number:
   - platform: template
     name: "Profile 3 Temperature"
     id: num_prof3_temp
+    unit_of_measurement: "°C"
     step: 1
     min_value: ${MIN_TEMP}
     max_value: ${MAX_TEMP}
@@ -1964,6 +2009,7 @@ number:
   - platform: template
     name: "Profile 1 Humidity"
     id: num_prof1_hum
+    unit_of_measurement: "%"
     step: 1
     min_value: ${MIN_HUM}
     max_value: ${MAX_HUM}
@@ -1982,6 +2028,7 @@ number:
   - platform: template
     name: "Profile 2 Humidity"
     id: num_prof2_hum
+    unit_of_measurement: "%"
     step: 1
     min_value: ${MIN_HUM}
     max_value: ${MAX_HUM}
@@ -2000,6 +2047,7 @@ number:
   - platform: template
     name: "Profile 3 Humidity"
     id: num_prof3_hum
+    unit_of_measurement: "%"
     step: 1
     min_value: ${MIN_HUM}
     max_value: ${MAX_HUM}
@@ -2021,6 +2069,7 @@ climate:
   - platform: pid
     id: pid_chamber_climate
     name: "Chamber Thermostat"
+    internal: true   # controlled by firmware only -> HA uses "Target Temperature/Humidity"
     sensor: sht4x_chamber_temp
     control_parameters:
       kp: ${PID_KP}
@@ -2458,7 +2507,11 @@ script:
                    hum, id(SET_HUM),
                    (int) id(hum_heat_active), (int) id(door_open),
                    heat ? "HEAT" : "OFF", id(SET_TEMP));
-      - script.execute: update_values_page_main   # setpoints may have changed
+      # Setpoints may have changed (buttons, profile, HA) -> sync HA + main page
+      - lambda: |-
+          id(num_set_temp).publish_state(id(SET_TEMP));
+          id(num_set_hum).publish_state(id(SET_HUM));
+      - script.execute: update_values_page_main
 
   # Acknowledge door warning: door is closed -> resume heating immediately
   #########################################################################
