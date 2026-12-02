@@ -329,6 +329,8 @@ esphome:
           // Clamp restored LED counts to the bus size (NUM_LEDS_MAX may have changed)
           id(led_count_seg1) = std::min(std::max(id(led_count_seg1), 0), ${NUM_LEDS_MAX});
           id(led_count_seg2) = std::min(std::max(id(led_count_seg2), 0), ${NUM_LEDS_MAX} - id(led_count_seg1));
+          // Printer already printing at boot -> a later print end shows "print finished" (green)
+          id(was_printing) = id(input_printer_state).state;
       # LED bus: always on, the "Render" effect maps both segments onto the strip
       - light.turn_on:
           id: main_led_bus
