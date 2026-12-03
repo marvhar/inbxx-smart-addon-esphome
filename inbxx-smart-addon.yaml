@@ -2094,6 +2094,12 @@ script:
     mode: restart
     then:
       - lambda: id(oled_1).turn_on();
+      # Display wakes up -> re-sync the status row icons (restarts animations)
+      - if:
+          condition:
+            lambda: 'return !id(oled_1).is_on();'
+          then:
+            - script.execute: update_status_icons
       - script.execute: led_standby_timer    # standby light on together with display
       - delay: ${SCREEN_OFF_SECONDS}s
       - lambda: |-
@@ -2669,6 +2675,8 @@ script:
 
   # Status row: animated icon while fan/heater is running, still icon otherwise
   #########################################################################
+  # The animation is (re)started explicitly when shown, so a stalled
+  # animation can never stay visible.
   - id: update_status_icons
     mode: restart
     then:
@@ -2678,6 +2686,7 @@ script:
           then:
             - lvgl.widget.hide: lvgl_img_topl_fan_still
             - lvgl.widget.show: lvgl_img_topl_fan
+            - lvgl.animimg.start: lvgl_img_topl_fan
           else:
             - lvgl.widget.hide: lvgl_img_topl_fan
             - lvgl.widget.show: lvgl_img_topl_fan_still
@@ -2687,6 +2696,7 @@ script:
           then:
             - lvgl.widget.hide: lvgl_img_topl_heat_still
             - lvgl.widget.show: lvgl_img_topl_heat
+            - lvgl.animimg.start: lvgl_img_topl_heat
           else:
             - lvgl.widget.hide: lvgl_img_topl_heat
             - lvgl.widget.show: lvgl_img_topl_heat_still
