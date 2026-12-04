@@ -1,3 +1,14 @@
+# ⚠️ BETA
+
+> **Caution:** This firmware is still in **beta** and may contain bugs. It controls a
+> **heater** – faults in the software or configuration can cause overheating or damage.
+> Only install it if you are **aware that errors may still be present** and accept
+> this. Never leave the device unattended during the beta phase, and make sure a
+> **hardware thermal cut-off** (e.g. KSD9700 70 °C) is installed in the heater supply.
+> **Use of this firmware is entirely at your own risk**
+> Please report any problems via
+> [GitHub Issues](https://github.com/marvhar/inbxx-smart-addon-esphome/issues).
+
 # INBXX Smart Add-on
 
 ESPHome firmware for the **INBXX Heated Semi-smart add-on**: heater and fan control,
@@ -8,9 +19,18 @@ status display – fully integrated into Home Assistant.
 
 1. Connect the Arduino Nano ESP32 via USB.
 2. Click the button below (Chrome or Edge on a desktop computer) and follow the steps.
-3. After flashing you can enter your WiFi credentials directly in the installer.
-   Alternatively the device opens a hotspot named `inbxx-smart-addon-xxxxxx` –
-   connect to it and enter your WiFi in the page that opens.
+   > **No device found or flashing fails?** Put the Arduino Nano ESP32 into
+   > bootloader (flash) mode first: **connect pin B1 to GND** (e.g. with a jumper
+   > wire), **press RESET**, then remove the connection. Click the button again and
+   > select the port. After flashing, press **RESET** once to start the firmware.
+3. Set up WiFi – choose one of these ways:
+   - **USB:** enter your WiFi credentials directly in the installer right after flashing.
+   - **Bluetooth (Improv BLE):** Home Assistant shows the device under
+     *Settings → Devices & services → Discovered* (requires a Bluetooth adapter or
+     Bluetooth proxy in range). The companion app or
+     [improv-wifi.com](https://www.improv-wifi.com) work as well.
+   - **Hotspot:** connect to the WiFi network `inbxx-smart-addon-xxxxxx` and enter
+     your credentials in the page that opens.
 4. Home Assistant discovers the device automatically.
 
 <esp-web-install-button manifest="firmware/inbxx-smart-addon.manifest.json"></esp-web-install-button>
