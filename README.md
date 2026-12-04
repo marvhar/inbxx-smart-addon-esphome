@@ -1,11 +1,11 @@
-# ⚠️ BETA – first untested version – for selected beta testers only
+# ⚠️ BETA
 
 > [!CAUTION]
-> This is an early, **untested** release of the firmware. It controls a **heater** –
+> This firmware is still in **beta** and may contain bugs. It controls a **heater** –
 > faults in the software or configuration can cause overheating or damage.
-> Use it **only if you were invited as a beta tester**, never leave the device
-> unattended during the beta phase, and make sure a **hardware thermal cut-off**
-> (e.g. KSD9700 70 °C) is installed in the heater supply.
+> Only install it if you are **aware that errors may still be present** and accept
+> this. Never leave the device unattended during the beta phase, and make sure a
+> **hardware thermal cut-off** (e.g. KSD9700 70 °C) is installed in the heater supply.
 > **Use of this firmware is entirely at your own risk**
 > for any damage, injury or loss resulting from its use.
 > Please report any problems via [GitHub Issues](https://github.com/marvhar/inbxx-smart-addon-esphome/issues).
@@ -30,8 +30,8 @@ ESPHome firmware for the **INBXX Heated Semi-smart Advanced add-on** (Arduino Na
 - **Managed updates** – new releases appear as an update in Home Assistant
 
 <p align="center">
-  <img src="images/view_1.jpg" alt="INBXX Smart Add-on – view 1" width="49%">
-  <img src="images/view_2.jpg" alt="INBXX Smart Add-on – view 2" width="49%">
+  <img src="docs/images/view_1.jpg" alt="INBXX Smart Add-on – view 1" width="49%">
+  <img src="docs/images/view_2.jpg" alt="INBXX Smart Add-on – view 2" width="49%">
 </p>
 
 ## Installation
@@ -115,3 +115,11 @@ Step-by-step instructions with pictures:
 
 > **Safety:** the software monitoring does not replace a thermal cut-off in the
 > heater supply (e.g. KSD9700 70 °C).
+
+## Beta test status
+
+| Phase | Content | Status |
+|-------|---------|--------|
+| 1 | Software tested by the developer over several days, safety faults simulated | ✅ passed |
+| 2 | Firmware installed and tested by more than 5 users | ⏳ open |
+| 3 | End of beta status once no more safety-relevant issues occur | ⏳ open |
