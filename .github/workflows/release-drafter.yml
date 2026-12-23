@@ -123,7 +123,7 @@ jobs:
           echo "version=${version}" >> "$GITHUB_OUTPUT"
           echo "Calculated calver version: ${version} (current draft: ${draft_tag:-none})"
 
-      - uses: release-drafter/release-drafter@v7.11.0
+      - uses: release-drafter/release-drafter@v8.0.0
         id: drafter
         with:
           version: ${{ steps.calver.outputs.version }}
